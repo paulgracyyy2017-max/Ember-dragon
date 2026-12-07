@@ -1,0 +1,341 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>Dragon Game</title>
+<meta name="description" content="Dragon Game: a dragon fantasy story game in 3D with 20 levels, boss fights and a final battle with the Ash Dragon.">
+<style>
+:root{color-scheme:dark}
+html,body{margin:0;height:100%;background:#000;color:#e8dcc4;font-family:Georgia,"Times New Roman",serif;overflow:hidden;touch-action:none;user-select:none;-webkit-user-select:none}
+canvas{position:fixed;inset:0;display:block}
+#top{position:fixed;top:calc(env(safe-area-inset-top,0px) + 10px);left:14px;right:14px;pointer-events:none}
+#hpw,#bw{height:12px;border:1px solid #c9a96a;background:#1a0d0a}#hpw{width:46%}#hp{height:100%;background:linear-gradient(#e44,#811)}
+#bw{width:70%;margin:8px auto 0;display:none}#bh{height:100%;background:linear-gradient(#f93,#a30)}
+#lvl{font-size:12px;letter-spacing:2px;margin-top:5px;color:#c9a96a}#obj{text-align:center;font-size:14px;margin-top:6px;text-shadow:0 0 6px #000}
+#bn{display:none;text-align:center;font-size:12px;letter-spacing:3px;margin-top:6px}
+#arr{position:fixed;top:calc(env(safe-area-inset-top,0px) + 112px);left:calc(50% - 18px);width:36px;text-align:center;font-size:34px;color:#ffb050;text-shadow:0 0 10px #f60;display:none;pointer-events:none}
+#ttl{position:fixed;top:24%;width:100%;text-align:center;font-size:24px;letter-spacing:3px;opacity:0;transition:opacity .6s;text-shadow:0 0 14px #000;pointer-events:none}
+#fl{position:fixed;inset:0;background:radial-gradient(transparent 35%,#b00);opacity:0;pointer-events:none;transition:opacity .3s}
+#joy{position:fixed;left:18px;bottom:calc(env(safe-area-inset-bottom,0px) + 24px);width:130px;height:130px;border-radius:50%;border:2px solid #c9a96a88;background:#0005}
+#stk{position:absolute;left:40px;top:40px;width:50px;height:50px;border-radius:50%;background:#c9a96acc}
+.btn{position:fixed;border-radius:50%;border:2px solid #c9a96a;background:#000a;color:#fff;font-size:28px;display:flex;align-items:center;justify-content:center}
+#bA{right:20px;bottom:calc(env(safe-area-inset-bottom,0px) + 56px);width:88px;height:88px}
+#bH{right:120px;bottom:calc(env(safe-area-inset-bottom,0px) + 30px);width:64px;height:64px}
+#bD{right:34px;bottom:calc(env(safe-area-inset-bottom,0px) + 160px);width:64px;height:64px}
+#ov{position:fixed;inset:0;background:radial-gradient(#2a0d06cc,#000f);display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:24px;z-index:5;overflow:auto}
+#ovh{font-size:32px;letter-spacing:5px;margin:0 0 10px;color:#e0b060;font-weight:normal}#ovp{max-width:360px;font-size:15px;line-height:1.55;margin:4px 0}
+#ovb button{display:block;margin:12px auto 0;min-width:230px;font-size:19px;padding:12px 24px;background:#7a1c10;color:#fff;border:2px solid #c9a96a;border-radius:8px;font-family:inherit}
+</style></head><body>
+<div id="top"><div id="hpw"><div id="hp"></div></div><div id="lvl"></div><div id="obj"></div><div id="bn">BOSS</div><div id="bw"><div id="bh"></div></div></div>
+<div id="arr">▲</div><div id="ttl"></div><div id="fl"></div>
+<div id="joy"><div id="stk"></div></div>
+<div class="btn" id="bA">⚔️</div><div class="btn" id="bH">🪓</div><div class="btn" id="bD">💨</div>
+<div id="ov"><h1 id="ovh"></h1><p id="ovp"></p><div id="ovb"></div></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+const $=id=>document.getElementById(id),rnd=(a,b)=>a+Math.random()*(b-a);
+let seed=1;const rs=()=>{seed=seed*16807%2147483647;return seed/2147483647;};
+// ===== renderer, scene, lights
+const R=new THREE.WebGLRenderer({antialias:true});R.setPixelRatio(Math.min(devicePixelRatio,2));R.shadowMap.enabled=true;document.body.prepend(R.domElement);
+const S=new THREE.Scene();S.background=new THREE.Color(0x0a0706);S.fog=new THREE.FogExp2(0x0a0706,.032);
+const C=new THREE.PerspectiveCamera(52,1,.1,160);C.position.set(0,10.5,16);
+function rsz(){R.setSize(innerWidth,innerHeight);C.aspect=innerWidth/innerHeight;C.updateProjectionMatrix();}addEventListener('resize',rsz);rsz();
+const M=(c,r=.8,e=0)=>new THREE.MeshStandardMaterial({color:c,roughness:r,metalness:r<.5?.7:.1,emissive:e?c:0,emissiveIntensity:e});
+const BX=(w,h,d)=>new THREE.BoxGeometry(w,h,d),SP=r=>new THREE.SphereGeometry(r,12,8),CY=(a,b,h)=>new THREE.CylinderGeometry(a,b,h,10);
+const mk=(g,m,x,y,z,p)=>{const o=new THREE.Mesh(g,m);o.position.set(x,y,z);o.castShadow=true;if(p)p.add(o);return o;};
+S.add(new THREE.HemisphereLight(0x5a6a95,0x201008,.6));
+const moon=new THREE.DirectionalLight(0x90a0d0,.55);moon.castShadow=true;moon.shadow.mapSize.set(1024,1024);
+Object.assign(moon.shadow.camera,{left:-22,right:22,top:22,bottom:-22,near:1,far:60});S.add(moon,moon.target);
+const pls=[0,1,2,3].map(()=>{const l=new THREE.PointLight(0xff8a30,1.6,24,1.5);S.add(l);return l;});
+const EN=200,ep=new Float32Array(EN*3);for(let i=0;i<EN;i++){ep[i*3]=rnd(-14,14);ep[i*3+1]=rnd(0,9);ep[i*3+2]=rnd(-12,12);}
+const eg=new THREE.BufferGeometry();eg.setAttribute('position',new THREE.BufferAttribute(ep,3));
+const embers=new THREE.Points(eg,new THREE.PointsMaterial({color:0xff9a40,size:.14,transparent:true,opacity:.8,blending:THREE.AdditiveBlending,depthWrite:false}));embers.frustumCulled=false;S.add(embers);
+// ===== story data
+const TH=[{f:0x0a0706,col:0xffffff,bc:0x2a2622,ec:0x44aaff},{f:0x07100a,col:0x7aa07a,bc:0x23301f,ec:0x66ff88,tree:1},{f:0x070d18,col:0x7a8aa0,bc:0x1f2a38,ec:0x44aaff,hz:'w',tree:1},
+{f:0x0e1016,col:0xb0b0c0,bc:0x30343c,ec:0x88ddff,spike:1,rock:1},{f:0x200804,col:0xb07060,bc:0x3a1a14,ec:0xff6a20,hz:'l',flame:1},{f:0x0c0a10,col:0x8a7aa0,bc:0x2a1e30,ec:0xcc66ff}];
+const GOAL={clear:'Defeat every enemy, then step into the portal.',relics:'Find the relics, then step into the portal.',altars:'Light every altar, then return to the portal.',boss:'Slay the boss, then step into the portal.',escape:'Reach the portal before the path collapses!',survive:'Survive until the timer ends.',hunt:'Find and slay the champion.'};
+const LV=[
+{n:'The Chapel of Ash',th:0,ly:'chain',k:3,ob:'clear',s:'Dragonfire has swallowed the kingdom of Valdren. You are Kael, the last Warden. Begin in the ruined chapel.'},
+{n:'The Whispering Wood',th:1,ly:'zig',k:5,ob:'relics',need:3,s:'Three Sun Relics lie hidden in the old forest. Without them the Warden’s oath is only words.'},
+{n:'The Drowned Crossing',th:2,ly:'chain',k:4,ob:'clear',s:'The river road has flooded and the dead walk under the water. Wade through, and do not stop.'},
+{n:'The Altar Road',th:5,ly:'hub',ob:'altars',need:3,s:'Three altars bind the road to the dragon’s lair. Light each one, but every flame wakes the dead.'},
+{n:'The Dragonling’s Den',th:4,ly:'chain',k:3,ob:'boss',boss:{hp:26,sc:.65,col:0x6a2a14,rage:0},s:'A young dragon guards the pass. Slay it, and the elder dragons will know your name.'},
+{n:'The Frozen Pass',th:3,ly:'zig',k:6,ob:'clear',s:'Snow and falling stone. The mountain does not want you here.'},
+{n:'The Crumbling Bridge',th:5,ly:'long',k:5,ob:'escape',s:'The dragon’s roar shakes the ancient bridge. Run before it falls into the dark.'},
+{n:'Lantern Marsh',th:2,ly:'ring',ob:'relics',need:4,s:'Marsh lights lead travelers astray. Gather four lanterns of true flame to burn the fog away.'},
+{n:'The Obelisk Field',th:3,ly:'hub',ob:'altars',need:3,s:'The field hums with old magic. Wake the three obelisks to open the way north.'},
+{n:'The Ember Drake',th:4,ly:'chain',k:4,ob:'boss',boss:{hp:44,sc:.85,col:0x7a1a10,rage:1},s:'The Ember Drake nests in a cavern of fire. Its flames have melted the stone itself.'},
+{n:'Siege of the Gate',th:5,ly:'arena',ob:'survive',t:60,s:'The gate of Valdren is under siege. Hold the line until the dead lose their hunger.'},
+{n:'The Ashen Forest',th:1,ly:'zig',k:6,ob:'hunt',s:'A cursed champion leads the dead through the ashen forest. Cut the head from the army.'},
+{n:'The Sunken Temple',th:2,ly:'spiral',ob:'clear',s:'A sunken temple spirals into the earth. The deeper you go, the older the dead become.'},
+{n:'The Lava Causeway',th:4,ly:'long',k:6,ob:'escape',s:'The only road to the lair is a causeway over lava. It is crumbling. Do not look down.'},
+{n:'The Frost Wyrm',th:3,ly:'chain',k:3,ob:'boss',boss:{hp:56,sc:1,col:0x4a6a8a,rage:1},s:'The Frost Wyrm sleeps in an ice cavern. Its breath can freeze a man where he stands.'},
+{n:'The Haunted Keep',th:5,ly:'hub',ob:'altars',need:3,s:'The keep once held the kingdom’s last hope. Light its altars and set the spirits free.'},
+{n:'The Storm Peaks',th:3,ly:'spiral',ob:'relics',need:5,s:'Lightning, wind, and five storm relics. Climb the spiral to the top of the world.'},
+{n:'The Inferno Gauntlet',th:4,ly:'zig',k:7,ob:'clear',s:'This is the final road. Everything between you and the dragon is fire and fury.'},
+{n:'The Last Stand',th:5,ly:'arena',ob:'survive',t:80,s:'The dragon sends its whole army. Survive until its patience breaks.'},
+{n:'The Ash Dragon',th:4,ly:'chain',k:4,ob:'boss',boss:{hp:80,sc:1.2,col:0x5a1410,rage:1},s:'The Ash Dragon waits in the heart of its lair. End the fire. Save Valdren.'}];
+const UPG=[['⚔️ Sharper axe: +20% damage',u=>u.dm*=1.2],['❤️ Vitality: +15 max health, full heal',u=>u.mh+=15],['💨 Agility: faster dodge and +8% speed',u=>{u.dc*=.85;u.sp*=1.08;}],['🛡️ Iron skin: take 10% less damage',u=>u.df*=.9]];
+// ===== state
+let st='menu',lv=1,L=null,TT=TH[0],WG=null,PL=[],RM=[],gates=[],tor=[],LAVA=[],WPL=[],chests=[],altars=[],relics=[],ex=null,boss=null,champ=null,EXI=0;
+let en=[],orbs=[],balls=[],fx=[],bl=[],T=0,shake=0,hitstop=0,hz=2,sv=0,spT=0,lt=0,ot='';
+let UP={dm:1,mh:100,dc:.75,sp:1,df:1};const fogT=new THREE.Color();
+// ===== layout
+function lay(ly,k){let c=[],l=[],e;
+ if(ly=='chain')for(let i=0;i<k;i++)c.push([0,-i]);
+ else if(ly=='long')for(let i=0;i<k;i++)c.push([i,0]);
+ else if(ly=='zig'){let a=0,b=0;c.push([0,0]);for(let i=1;i<k;i++){if(i%2)b--;else a++;c.push([a,b]);}}
+ else if(ly=='hub'){c=[[0,1],[0,0],[-1,0],[1,0],[0,-1]];l=[[0,1],[1,2],[1,3],[1,4]];e=4;}
+ else if(ly=='ring'){c=[[0,1],[-1,1],[-1,0],[-1,-1],[0,-1],[1,-1],[1,0],[1,1]];e=4;}
+ else if(ly=='spiral')c=[[0,0],[0,-1],[0,-2],[1,-2],[2,-2],[2,-1],[2,0],[1,0],[1,-1]];
+ else c=[[0,0]];
+ if(!l.length)for(let i=0;i<c.length-1;i++)l.push([i,i+1]);
+ if(ly=='ring')l.push([7,0]);
+ return{c,l,ex:e===undefined?c.length-1:e};}
+const walk=(x,z)=>PL.some(p=>!p.dead&&(p.c?Math.hypot(x-p.x,z-p.z)<p.r-.5:Math.abs(x-p.x)<p.w/2-.5&&Math.abs(z-p.z)<p.d/2-.5))&&!gates.some(g=>!g.open&&Math.abs(x-g.x)<g.w/2+.5&&Math.abs(z-g.z)<g.d/2+.5);
+function step(o,dx,dz){if(walk(o.x+dx,o.z))o.x+=dx;if(walk(o.x,o.z+dz))o.z+=dz;}
+const onLava=(x,z)=>LAVA.some(l=>Math.hypot(x-l.x,z-l.z)<l.r),inW=(x,z)=>WPL.some(l=>Math.hypot(x-l.x,z-l.z)<l.r);
+const cz=()=>RM.findIndex(r=>Math.hypot(pl.x-r.x,pl.z-r.z)<14);
+function rpt(r){for(let k=0;k<40;k++){let x,z;if(r.c){const a=rnd(0,6.28),d=Math.sqrt(Math.random())*(r.r-2.5);x=r.x+Math.cos(a)*d;z=r.z+Math.sin(a)*d;}else{x=r.x+rnd(-1,1)*(r.w/2-2.5);z=r.z+rnd(-1,1)*(r.d/2-2.5);}
+ if(walk(x,z)&&!onLava(x,z))return[x,z];}return[r.x,r.z];}
+function tex(){const c=document.createElement('canvas');c.width=c.height=256;const g=c.getContext('2d');g.fillStyle='#1c1a18';g.fillRect(0,0,256,256);
+ for(let i=0;i<4;i++)for(let j=0;j<4;j++){g.fillStyle='hsl(25,8%,'+(14+Math.random()*10)+'%)';g.fillRect(i*64+2,j*64+2,60,60);}
+ g.strokeStyle='#0009';for(let i=0;i<24;i++){g.beginPath();g.moveTo(Math.random()*256,Math.random()*256);g.lineTo(Math.random()*256,Math.random()*256);g.stroke();}
+ const t=new THREE.CanvasTexture(c);t.wrapS=t.wrapT=THREE.RepeatWrapping;return t;}
+const T0=tex(),SM=M(0x16120f,.95),FM=new THREE.MeshBasicMaterial({color:0xffa030}),CONE=new THREE.ConeGeometry(.28,.9,6);
+// ===== hero
+function mkP(){const g=new THREE.Group(),sk=M(0xc9a27a,.7),ar=M(0x5a5f68,.35),cl=M(0x7a1810,.9);
+ const lg=[-1,1].map(s=>{const h=new THREE.Group();h.position.set(s*.22,.95,0);g.add(h);mk(BX(.26,.95,.3),ar,0,-.45,0,h);return h;});
+ mk(BX(.8,.95,.45),ar,0,1.45,0,g);mk(BX(.84,.22,.5),cl,0,1.0,0,g);mk(SP(.27),sk,0,2.15,0,g);mk(CY(.3,.3,.2),ar,0,2.3,0,g);
+ mk(SP(.3),ar,-.55,1.85,0,g);mk(SP(.3),ar,.55,1.85,0,g);const cape=mk(BX(.7,1.2,.06),cl,0,1.4,-.28,g);
+ const la=new THREE.Group();la.position.set(-.55,1.85,0);g.add(la);mk(BX(.2,.8,.22),ar,0,-.4,0,la);
+ const ra=new THREE.Group();ra.position.set(.55,1.85,0);g.add(ra);mk(BX(.2,.8,.22),ar,0,-.4,0,ra);
+ const ax=new THREE.Group();ax.position.set(0,-.8,0);ra.add(ax);mk(CY(.05,.05,1.5),M(0x4a3020,.8),0,0,.55,ax).rotation.x=Math.PI/2;
+ mk(BX(.07,.55,.5),M(0xdde4ee,.2),0,0,1.1,ax);mk(BX(.07,.35,.3),M(0xdde4ee,.2),0,0,.75,ax);
+ const l=new THREE.PointLight(0xffa860,.7,12);l.position.set(0,3,1);g.add(l);S.add(g);return{g,lg,ra,la,cape};}
+const P=mkP(),pl={x:0,z:0,face:Math.PI,st:'idle',t:0,hp:100,inv:0,dcd:0,combo:0,last:-9,heavy:0,did:0,dx:0,dz:-1};
+// ===== enemies
+function mkD(x,z,zone,big,rg,ch){const g=new THREE.Group(),bone=M(0x9a9a8a,.8),dk=M(TT.bc,.9);
+ mk(CY(.35,.45,1.1),dk,0,1.1,0,g);mk(SP(.28),bone,0,1.9,0,g);
+ const ec=big||ch?0xff8833:TT.ec,eyes=M(ec,.5,1);mk(SP(.06),eyes,-.1,1.95,.24,g);mk(SP(.06),eyes,.1,1.95,.24,g);
+ mk(CY(.2,.25,.9),dk,-.2,.45,0,g);mk(CY(.2,.25,.9),dk,.2,.45,0,g);
+ const arm=new THREE.Group();arm.position.set(.5,1.6,0);g.add(arm);mk(BX(.16,.9,.16),bone,0,-.45,0,arm);
+ if(rg)mk(SP(.2),M(TT.ec,.5,1),0,-.95,.4,arm);else mk(BX(.12,.12,1.1),M(0x777,.4),0,-.9,.5,arm);
+ const sc=ch?1.9:big?1.45:1;g.position.set(x,0,z);g.scale.setScalar(sc);WG.add(g);const k=1+lv*.035;
+ return{g,arm,eyes,ec,x,z,zone,rg,champ:ch,hp:ch?30+lv*2:big?8+Math.floor(lv/3):3+Math.floor(lv/7),r:.6*sc,sc,spd:(ch?2.6:big?2.1:2.8)*(1+lv*.015),dmg:(ch?22:big?18:10)*k,st:'idle',t:0,vx:0,vz:0,dead:0,cd:rnd(1,2.5)};}
+function mkDr(cfg,x,z){const g=new THREE.Group(),red=M(cfg.col,.7),dk=M(0x2a0b09,.8),gl=M(0xffb020,.5,1.2);
+ mk(SP(1),red,0,3,0,g).scale.set(2.6,2.2,4.2);for(let i=0;i<4;i++)mk(SP(.9-i*.08),red,0,4.2+i*.55,3.6+i*.8,g);
+ const hd=new THREE.Group();hd.position.set(0,6.6,7);g.add(hd);mk(BX(1.3,1,2.2),red,0,0,0,hd);mk(BX(1.1,.35,1.8),dk,0,-.6,.1,hd);
+ [-.6,.6].forEach(s=>{mk(new THREE.ConeGeometry(.2,1.3,6),dk,s,.8,-.6,hd).rotation.x=-.8;mk(SP(.14),gl,s*.9,.2,.7,hd);});
+ const wings=[-1,1].map(s=>{const w=new THREE.Group();w.position.set(s*2.2,5,0);g.add(w);mk(BX(5,.3,.4),dk,s*2.5,.3,0,w);
+  const m=new THREE.Mesh(new THREE.PlaneGeometry(5,4),new THREE.MeshStandardMaterial({color:cfg.col,side:2,roughness:.9}));m.rotation.x=-Math.PI/2;m.position.set(s*2.5,.2,-1.6);w.add(m);return w;});
+ [[-1.8,2],[1.8,2],[-1.8,-2],[1.8,-2]].forEach(a=>mk(BX(.9,2.4,.9),dk,a[0],1.2,a[1],g));for(let i=0;i<6;i++)mk(SP(1.4-i*.2),red,0,2.8-i*.3,-4-i*1.3,g);
+ g.position.set(x,0,z);g.scale.setScalar(cfg.sc);WG.add(g);const k=cfg.sc/1.15;
+ return{g,hd,wings,x,z,hp:cfg.hp,max:cfg.hp,r:4.2*k,k,rg:cfg.rage,st:'sleep',t:0,dead:0,boss:1,rot:0,tx:0,tz:0,kind:0,rage:0};}
+// ===== effects and ui
+const SPG=BX(.12,.12,.12);
+function spark(x,y,z,c,n){for(let i=0;i<n;i++){const m=new THREE.Mesh(SPG,new THREE.MeshBasicMaterial({color:c}));m.position.set(x,y,z);WG.add(m);fx.push({m,life:.5,v:[rnd(-4,4),rnd(1,5),rnd(-4,4)]});}}
+function title(t){const e=$('ttl');e.textContent=t;e.style.opacity=1;setTimeout(()=>e.style.opacity=0,2600);}
+function bars(){$('hp').style.width=Math.max(0,pl.hp/UP.mh*100)+'%';if(boss)$('bh').style.width=Math.max(0,boss.hp/boss.max*100)+'%';}
+function blast(x,z,r,dl,dm,c){const m=new THREE.Mesh(new THREE.CircleGeometry(r,32),new THREE.MeshBasicMaterial({color:c,transparent:true,opacity:.45}));m.rotation.x=-Math.PI/2;m.position.set(x,.12,z);WG.add(m);bl.push({m,x,z,r,t:0,dl,dm,c});}
+function shoot(x,z,tx,tz,sp,dm,c,y){const a=Math.atan2(tx-x,tz-z),m=new THREE.Mesh(SP(.4),new THREE.MeshBasicMaterial({color:c}));m.position.set(x,y,z);WG.add(m);balls.push({m,vx:Math.sin(a)*sp,vz:Math.cos(a)*sp,life:3.5,dm});}
+function hurtP(d){if(pl.inv>0||st!='play')return;pl.hp-=d*UP.df;pl.inv=.5;shake+=.6;const f=$('fl');f.style.opacity=1;setTimeout(()=>f.style.opacity=0,160);bars();if(pl.hp<=0)lose('The dark claims another Warden.');}
+// ===== build level
+function build(n){
+ L=LV[n-1];TT=TH[L.th];seed=n*7919+13;lv=n;if(WG)S.remove(WG);WG=new THREE.Group();S.add(WG);
+ en=[];orbs=[];balls=[];fx=[];bl=[];gates=[];tor=[];LAVA=[];WPL=[];chests=[];altars=[];relics=[];boss=null;champ=null;sv=L.t||0;spT=3;lt=0;
+ const g=lay(L.ly,L.k||0);EXI=g.ex;
+ RM=g.c.map((cl,i)=>{const o={x:cl[0]*36,z:cl[1]*36,i,col:TT.col};
+  if(L.ly=='arena')Object.assign(o,{c:1,r:15});else if(L.ob=='boss'&&i==g.ex)Object.assign(o,{c:1,r:13});else if(L.ly=='hub'&&i==1)Object.assign(o,{c:1,r:11});
+  else if(i%2)Object.assign(o,{c:1,r:10});else Object.assign(o,{w:20,d:18});return o;});
+ PL=RM.slice();
+ g.l.forEach(l=>{const A=RM[l[0]],B=RM[l[1]];PL.push(A.x==B.x?{x:A.x,z:(A.z+B.z)/2,w:4,d:Math.abs(B.z-A.z),br:1,col:TT.col}:{x:(A.x+B.x)/2,z:A.z,w:Math.abs(B.x-A.x),d:4,br:1,col:TT.col});});
+ PL.forEach(p=>{const top=T0.clone();top.needsUpdate=true;top.repeat.set((p.w||p.r*2)/4,(p.d||p.r*2)/4);
+  const tm=new THREE.MeshStandardMaterial({map:top,roughness:.9,color:p.col});
+  const m=new THREE.Mesh(p.c?new THREE.CylinderGeometry(p.r,p.r,2,40):BX(p.w,2,p.d),p.c?[SM,tm,SM]:[SM,SM,tm,SM,SM,SM]);
+  m.position.set(p.x,p.br?-1.02:-1,p.z);m.receiveShadow=true;WG.add(m);p.m=m;});
+ // gates for clear levels
+ if(L.ob=='clear')g.l.forEach((l,i)=>{if(l[1]!=l[0]+1)return;const A=RM[l[0]],B=RM[l[1]],v=A.x==B.x,x=(A.x+B.x)/2,z=(A.z+B.z)/2;
+  const m=new THREE.Mesh(new THREE.PlaneGeometry(4,5),new THREE.MeshBasicMaterial({color:0xff2a10,transparent:true,opacity:.3,side:2}));m.position.set(x,2.5,z);m.rotation.y=v?0:Math.PI/2;WG.add(m);
+  const dx=v?1:0,dz=v?0:1,sm=M(0x3a342d,.9);[-1,1].forEach(s=>mk(BX(.7,5.4,.7),sm,x+s*2.2*dx,2.7,z+s*2.2*dz,WG));mk(BX(v?5:.7,.7,v?.7:5),sm,x,5.4,z,WG);
+  gates.push({x,z,w:v?4:1,d:v?1:4,m,open:0,zone:l[0]});});
+ // room decor and hazards
+ RM.forEach((r,i)=>{
+  const pts=r.c?[0,1,2,3].map(k=>[r.x+Math.cos(k*1.571+.8)*(r.r-1.6),r.z+Math.sin(k*1.571+.8)*(r.r-1.6)]):[[-1,-1],[1,-1],[-1,1],[1,1]].map(a=>[r.x+a[0]*(r.w/2-1.6),r.z+a[1]*(r.d/2-1.6)]);
+  pts.forEach(a=>{mk(BX(.9,3.4,.9),M(0x2a241f,.9),a[0],1.7,a[1],WG);mk(CY(.5,.3,.5),M(0x333,.4),a[0],3.6,a[1],WG);const f=new THREE.Mesh(CONE,FM);f.position.set(a[0],4.2,a[1]);WG.add(f);tor.push({x:a[0],y:4.6,z:a[1],f});});
+  if(TT.tree||TT.spike)for(let k=0;k<8;k++){const an=k*.785+.39,x=r.x+Math.cos(an)*((r.c?r.r:r.w/2)-2.2),z=r.z+Math.sin(an)*((r.c?r.r:r.d/2)-2.2),h=2.5+rs()*3;
+   if(TT.tree){mk(CY(.25,.35,2.4),M(0x3a2410,.9),x,1.2,z,WG);mk(new THREE.ConeGeometry(1.5,3.2,7),M(0x1a3a1a,.9),x,3.6,z,WG);}else mk(new THREE.ConeGeometry(.9+rs(),h,5),M(0x6a6a74,.9),x,h/2,z,WG);}
+  if(i>0&&TT.hz=='l')[[5.5,4],[-5.5,-4]].forEach(o=>{const p={x:r.x+o[0],z:r.z+o[1],r:2.4};LAVA.push(p);const m=new THREE.Mesh(new THREE.CircleGeometry(p.r,28),new THREE.MeshBasicMaterial({color:0xff5a10}));m.rotation.x=-Math.PI/2;m.position.set(p.x,.07,p.z);WG.add(m);});
+  if(i>0&&i%2&&TT.hz=='w')[[5.5,0],[-5.5,0]].forEach(o=>{const p={x:r.x+o[0],z:r.z+o[1],r:3};WPL.push(p);const m=new THREE.Mesh(new THREE.CircleGeometry(p.r,28),new THREE.MeshStandardMaterial({color:0x2a6ac0,transparent:true,opacity:.65,roughness:.15,emissive:0x0a2a60,emissiveIntensity:.6}));m.rotation.x=-Math.PI/2;m.position.set(p.x,.07,p.z);WG.add(m);});
+ });
+ // start and objective items
+ const s0=RM[0];pl.x=s0.x;pl.z=s0.z+(L.ly=='arena'?10:0);
+ const pr=L.ob=='altars'?RM[1]:RM[g.ex],po=L.ly=='arena'?[0,-9]:L.ob=='boss'?[0,7]:L.ob=='hunt'?[0,-5]:[0,0];
+ const pg=new THREE.Group(),pm=new THREE.MeshBasicMaterial({color:0xff3030,transparent:true,opacity:.7}),bm=new THREE.MeshBasicMaterial({color:0xff3030,transparent:true,opacity:.25,side:2});
+ const rg=new THREE.Mesh(new THREE.TorusGeometry(1.5,.18,8,28),pm);rg.position.y=1.6;pg.add(rg);const bm2=new THREE.Mesh(new THREE.CylinderGeometry(1.4,1.4,9,20,1,true),bm);bm2.position.y=4.5;pg.add(bm2);
+ pg.position.set(pr.x+po[0],0,pr.z+po[1]);WG.add(pg);ex={x:pg.position.x,z:pg.position.z,on:0,g:pg,rg,pm,bm,bm2};
+ if(L.ob=='escape')ex.on=1;
+ if(L.ob=='altars')[2,3,4].forEach(i=>{const r=RM[i],m=new THREE.Mesh(CY(.6,.8,1.4),M(0x888888,.8,0));m.position.set(r.x,.7,r.z-4);m.castShadow=true;WG.add(m);
+  const f=new THREE.Mesh(new THREE.SphereGeometry(.4,10,8),new THREE.MeshBasicMaterial({color:0x553322}));f.position.set(r.x,1.8,r.z-4);WG.add(f);altars.push({x:r.x,z:r.z-4,lit:0,f});});
+ if(L.ob=='relics')for(let j=0;j<L.need;j++){const i=Math.min(RM.length-1,Math.max(1,Math.round((j+1)*RM.length/(L.need+1)))),r=RM[i];
+  const m=new THREE.Mesh(new THREE.OctahedronGeometry(.55),new THREE.MeshBasicMaterial({color:0xffd040}));m.position.set(r.x+(j%2?-3:3),1.5,r.z+(j%2?3:-3));WG.add(m);relics.push({m,x:m.position.x,z:m.position.z,got:0});}
+ for(let i=1;i<RM.length;i+=3){if(i==g.ex&&L.ob=='boss')continue;const r=RM[i],cg=new THREE.Group();mk(BX(1.2,.7,.8),M(0x5a3a1a,.7),0,.4,0,cg);const lid=mk(BX(1.2,.3,.8),M(0xd4a020,.3,.3),0,.95,0,cg);cg.position.set(r.x-4.5,0,r.z+5);WG.add(cg);chests.push({lid,x:cg.position.x,z:cg.position.z,open:0});}
+ // enemies
+ const rooms=RM.map((r,i)=>i).filter(i=>!(L.ob=='boss'&&i==g.ex));
+ const tot=L.ob=='escape'?RM.length:L.ob=='survive'?0:Math.round((5+n*1.2)*(L.ob=='boss'?.6:1)),wt=rooms.map(i=>i==0?.4:1),sw=wt.reduce((a,b)=>a+b,0);
+ rooms.forEach((ri,j)=>{const c=Math.max(L.ob=='clear'?1:0,Math.round(tot*wt[j]/sw));for(let k=0;k<c;k++)spawnOne(RM[ri],ri,true);});
+ if(L.ob=='hunt'){const r=RM[g.ex];champ=mkD(r.x,r.z,g.ex,1,0,1);en.push(champ);}
+ if(L.ob=='boss'){const r=RM[g.ex];boss=mkDr(L.boss,r.x,r.z);}
+ $('bw').style.display=$('bn').style.display='none';
+ S.fog.color.setHex(TT.f);S.background.setHex(TT.f);fogT.setHex(TT.f);
+ Object.assign(pl,{face:Math.PI,st:'idle',t:0,hp:UP.mh,inv:0,dcd:0,combo:0,last:-9});P.g.rotation.x=0;
+ C.position.set(pl.x,10.5,pl.z+10);$('lvl').textContent='LEVEL '+n+' / 20  '+L.n.toUpperCase();bars();
+}
+function spawnOne(r,zone,away){let p=rpt(r);for(let k=0;k<10&&away&&Math.hypot(p[0]-pl.x,p[1]-pl.z)<9;k++)p=rpt(r);
+ const big=Math.random()<Math.min(.45,Math.max(0,(lv-2)*.04)),rg=lv>=4&&Math.random()<Math.min(.35,(lv-3)*.03);en.push(mkD(p[0],p[1],zone,big,rg&&!big,0));}
+// ===== combat
+const zc=i=>en.filter(e=>e.zone==i&&!e.dead).length;
+function swing(){const hv=pl.heavy,arc=hv?2.8:1.9,rg=hv?3.6:2.8,dm=(hv?4:(pl.combo==2?2:1))*UP.dm;
+ const tr=new THREE.Mesh(new THREE.RingGeometry(1,rg,20,1,pl.face-Math.PI/2-arc/2,arc),new THREE.MeshBasicMaterial({color:0xffd9a0,transparent:true,opacity:.6,side:2,blending:THREE.AdditiveBlending,depthWrite:false}));
+ tr.rotation.x=-Math.PI/2;tr.position.set(pl.x,1.2,pl.z);WG.add(tr);fx.push({m:tr,life:.18,v:[0,0,0],tr:1});
+ en.filter(e=>!e.dead).concat(boss&&!boss.dead&&boss.st!='sleep'?[boss]:[]).forEach(t=>{
+  const dx=t.x-pl.x,dz=t.z-pl.z,d=Math.hypot(dx,dz);if(d>rg+t.r)return;
+  let a=Math.atan2(dx,dz)-pl.face;a=Math.atan2(Math.sin(a),Math.cos(a));if(Math.abs(a)>arc/2&&d>t.r+.6)return;
+  t.hp-=dm;spark(t.x-dx/d*t.r*.8,1.5,t.z-dz/d*t.r*.8,0xffcc66,hv?12:6);hitstop=hv?.09:.05;shake+=hv?.5:.25;
+  if(t.boss)bars();else if(!t.champ){t.st='stun';t.t=0;t.vx=dx/d*(hv?16:8);t.vz=dz/d*(hv?16:8);}
+  if(t.hp<=0)kill(t);});}
+function kill(t){t.dead=.001;spark(t.x,1.5,t.z,0xff5522,18);
+ if(t.boss){shake+=1;title('The dragon falls!');}
+ else if(Math.random()<.45){const m=new THREE.Mesh(new THREE.OctahedronGeometry(.3),new THREE.MeshBasicMaterial({color:0x44ff77}));m.position.set(t.x,.8,t.z);WG.add(m);orbs.push({m,x:t.x,z:t.z});}}
+function atk(hv){if(st!='play'||pl.st=='dodge')return;if(pl.st=='atk'&&pl.t<(pl.heavy?.55:.2))return;
+ pl.combo=(!hv&&T-pl.last<.75)?(pl.combo+1)%3:0;pl.last=T;pl.heavy=hv;pl.st='atk';pl.t=0;pl.did=0;}
+function dodge(){if(st!='play'||pl.dcd>0||pl.st=='dodge')return;
+ const m=Math.hypot(inx,inz);pl.dx=m>.2?inx/m:Math.sin(pl.face);pl.dz=m>.2?inz/m:Math.cos(pl.face);
+ pl.face=Math.atan2(pl.dx,pl.dz);pl.st='dodge';pl.t=0;pl.inv=.42;pl.dcd=UP.dc;}
+// ===== input
+const K={};let inx=0,inz=0,jx=0,jz=0;
+addEventListener('keydown',e=>{const k=e.key.toLowerCase();K[k]=1;if(k=='j'||k=='enter')atk(0);else if(k=='k')atk(1);else if(k==' '||k=='l'){e.preventDefault();dodge();}});
+addEventListener('keyup',e=>K[e.key.toLowerCase()]=0);
+const bind=(id,f)=>$(id).addEventListener('pointerdown',e=>{e.preventDefault();f();});
+bind('bA',()=>atk(0));bind('bH',()=>atk(1));bind('bD',dodge);
+const joy=$('joy'),stk=$('stk');let jid=null;
+function jm(e){const r=joy.getBoundingClientRect();let x=(e.clientX-r.left-65)/45,y=(e.clientY-r.top-65)/45;const m=Math.hypot(x,y);if(m>1){x/=m;y/=m;}jx=x;jz=y;stk.style.transform='translate('+x*40+'px,'+y*40+'px)';}
+joy.addEventListener('pointerdown',e=>{e.preventDefault();jid=e.pointerId;joy.setPointerCapture(jid);jm(e);});
+joy.addEventListener('pointermove',e=>{if(e.pointerId==jid)jm(e);});
+const jr=e=>{if(e.pointerId==jid){jid=null;jx=jz=0;stk.style.transform='';}};joy.addEventListener('pointerup',jr);joy.addEventListener('pointercancel',jr);
+// ===== updates
+function upP(dt){
+ pl.inv-=dt;pl.dcd-=dt;pl.t+=dt;
+ inx=(K.d||K.arrowright?1:0)-(K.a||K.arrowleft?1:0)+jx;inz=(K.s||K.arrowdown?1:0)-(K.w||K.arrowup?1:0)+jz;
+ let m=Math.hypot(inx,inz);if(m>1){inx/=m;inz/=m;m=1;}
+ const ra=P.ra,sp=m>.15&&pl.st=='idle',sm=UP.sp*(inW(pl.x,pl.z)?.5:1);
+ if(pl.st=='dodge'){step(pl,pl.dx*14*dt,pl.dz*14*dt);P.g.rotation.x=-pl.t/.38*Math.PI*2*.9;if(pl.t>.38){pl.st='idle';P.g.rotation.x=0;}}
+ else if(pl.st=='atk'){const Ld=pl.heavy?.75:.36,H=pl.heavy?.42:.14;
+  if(!pl.did&&pl.t>=H){pl.did=1;swing();}
+  if(pl.t<H)step(pl,Math.sin(pl.face)*2.5*dt,Math.cos(pl.face)*2.5*dt);
+  ra.rotation.x=pl.t<H?2.6*(pl.t/H)*.9+(pl.heavy?.4:0):2.6-4.2*Math.min(1,(pl.t-H)/(Ld-H)*1.2);ra.rotation.z=pl.heavy?0:(pl.combo==1?-.6:pl.combo==0?.5:0);
+  if(pl.t>=Ld){pl.st='idle';ra.rotation.z=0;}}
+ else{if(sp){let a=Math.atan2(inx,inz)-pl.face;a=Math.atan2(Math.sin(a),Math.cos(a));pl.face+=a*Math.min(1,dt*14);step(pl,inx*6.2*dt*sm,inz*6.2*dt*sm);}ra.rotation.x=-.3;}
+ if(onLava(pl.x,pl.z)&&pl.st!='dodge'){pl.hp-=16*dt*UP.df;bars();shake+=dt*.5;if(pl.hp<=0)lose('The lava claimed you.');}
+ if(L.ob=='escape'&&st=='play'&&!walk(pl.x,pl.z))lose('The path gave way beneath you.');
+ P.g.position.set(pl.x,0,pl.z);P.g.rotation.y=pl.face;
+ const sw=sp?Math.sin(T*11)*.7:0;P.lg[0].rotation.x=sw;P.lg[1].rotation.x=-sw;P.la.rotation.x=-sw*.6;P.cape.rotation.x=.15+(sp?.25:0)+Math.sin(T*5)*.05;
+ P.g.visible=pl.inv<=0||Math.floor(T*30)%2==0||pl.st=='dodge';
+ orbs.forEach((o,i)=>{o.m.position.y=.8+Math.sin(T*4)*.15;o.m.rotation.y+=dt*2;if(Math.hypot(o.x-pl.x,o.z-pl.z)<1.4){pl.hp=Math.min(UP.mh,pl.hp+20);bars();WG.remove(o.m);orbs.splice(i,1);spark(o.x,1,o.z,0x44ff77,8);}});
+ chests.forEach(c=>{if(!c.open&&Math.hypot(c.x-pl.x,c.z-pl.z)<1.9){c.open=1;c.lid.rotation.x=-1.1;pl.hp=Math.min(UP.mh,pl.hp+35);bars();title('Treasure! Health restored');spark(c.x,1.2,c.z,0xffd040,16);}});
+ relics.forEach(r=>{if(!r.got){r.m.position.y=1.5+Math.sin(T*3)*.25;r.m.rotation.y+=dt*2;if(Math.hypot(r.x-pl.x,r.z-pl.z)<1.8){r.got=1;WG.remove(r.m);spark(r.x,1.5,r.z,0xffd040,16);title('Relic found! '+relics.filter(q=>q.got).length+'/'+relics.length);}}});
+ altars.forEach(a=>{if(!a.lit&&Math.hypot(a.x-pl.x,a.z-pl.z)<1.9){a.lit=1;a.f.material.color.setHex(0x55ccff);spark(a.x,1.8,a.z,0x55ccff,16);title('The altar awakens! Enemies rise!');
+  for(let i=0;i<3+Math.floor(lv/3);i++){const an=rnd(0,6.28),x=a.x+Math.cos(an)*9,z=a.z+Math.sin(an)*9;if(walk(x,z))en.push(mkD(x,z,99,Math.random()<.2,Math.random()<.2,0));}}});
+}
+function upE(dt){
+ en.forEach(e=>{
+  if(e.dead){e.dead+=dt;e.g.rotation.x=Math.min(1.5,e.dead*4);if(e.dead>1.5)e.g.position.y-=dt*.6;return;}
+  const dx=pl.x-e.x,dz=pl.z-e.z,d=Math.hypot(dx,dz)||.01;e.t+=dt;
+  step(e,e.vx*dt,e.vz*dt);const dc=Math.pow(.02,dt);e.vx*=dc;e.vz*=dc;
+  if(L.ob=='escape'&&!walk(e.x,e.z)){e.dead=.001;return;}
+  if(e.st=='idle'){if(d<(e.champ?30:14))e.st='chase';}
+  else if(e.st=='chase'){e.g.rotation.y=Math.atan2(dx,dz);
+   if(e.rg){if(d<6)step(e,-dx/d*e.spd*dt,-dz/d*e.spd*dt);else if(d>10)step(e,dx/d*e.spd*dt,dz/d*e.spd*dt);e.cd-=dt;if(e.cd<=0&&d<16){e.st='wind';e.t=0;}}
+   else if(d>1.6*e.sc){step(e,dx/d*e.spd*dt,dz/d*e.spd*dt);e.arm.rotation.x=-.3+Math.sin(T*8)*.2;}else{e.st='wind';e.t=0;}}
+  else if(e.st=='wind'){e.g.rotation.y=Math.atan2(dx,dz);e.arm.rotation.x=Math.min(2.6,e.t*5);e.eyes.color.setHex(0xff3322);e.eyes.emissive.setHex(0xff2200);
+   if(e.t>.65){e.arm.rotation.x=-1.2;if(e.rg){shoot(e.x,e.z,pl.x,pl.z,9,8+lv*.3,TT.ec,1.6);e.cd=2.4;}else if(d<2.1*e.sc)hurtP(e.dmg);e.st='rec';e.t=0;e.eyes.color.setHex(e.ec);e.eyes.emissive.setHex(e.ec);}}
+  else if(e.st=='rec'){if(e.t>(e.rg?.5:.8))e.st='chase';}
+  else if(e.st=='stun'){e.arm.rotation.x=0;if(e.t>.45)e.st='chase';}
+  en.forEach(o=>{if(o!==e&&!o.dead){const sx=e.x-o.x,sz=e.z-o.z,sd=Math.hypot(sx,sz);if(sd<1&&sd>0)step(e,sx/sd*.04,sz/sd*.04);}});
+  e.g.position.x=e.x;e.g.position.z=e.z;});
+}
+function upD(dt){const D=boss;if(!D)return;
+ D.t+=dt;const dx=pl.x-D.x,dz=pl.z-D.z,d=Math.hypot(dx,dz);
+ D.wings.forEach((w,i)=>w.rotation.z=(i?-1:1)*(.3+Math.sin(T*3)*.35)*(D.dead?0:1));
+ if(D.dead){D.dead+=dt;D.g.position.y=-Math.min(2,D.dead*.5);D.g.rotation.z=Math.min(.5,D.dead*.2);return;}
+ if(!D.rage&&D.rg&&D.st!='sleep'&&D.hp<D.max*.5){D.rage=1;title('The dragon is enraged!');shake=1.5;for(let i=0;i<3;i++){const p=rpt(RM[EXI]);en.push(mkD(p[0],p[1],98,i==0,0,0));}}
+ if(D.st!='sleep'){let a=Math.atan2(dx,dz)-D.rot;a=Math.atan2(Math.sin(a),Math.cos(a));D.rot+=a*Math.min(1,dt*1.5);D.g.rotation.y=D.rot;}
+ if(D.st=='sleep'){if(d<18+9*D.k){D.st='roar';D.t=0;shake=1.2;title('The dragon awakens!');$('bw').style.display=$('bn').style.display='block';bars();}}
+ else if(D.st=='roar'){shake=Math.max(shake,.5);if(D.t>2){D.st='idle';D.t=0;}}
+ else if(D.st=='idle'){if(D.t>(D.rage?.55:1)){D.kind=d<11*D.k||Math.random()<.45?0:1;D.st='tele';D.t=0;D.tx=pl.x;D.tz=pl.z;if(D.kind==0)blast(D.tx,D.tz,4.3*D.k,1.1,D.rage?30:25,0xff2200);}}
+ else if(D.st=='tele'){D.hd.rotation.x=D.kind?-.5*D.t:.6*D.t;
+  if(D.kind==0&&D.t>1.1){if(D.rage){blast(D.tx+rnd(-6,6),D.tz+rnd(-6,6),3,.8,18,0xff3300);blast(pl.x,pl.z,2.6,.9,18,0xff3300);}D.st='rec';D.t=0;}
+  if(D.kind==1&&D.t>.9){const ba=Math.atan2(dx,dz),nb=D.rage?2:1;for(let i=-nb;i<=nb;i++){const an=ba+i*.28;shoot(D.x+Math.sin(D.rot)*8*D.k,D.z+Math.cos(D.rot)*8*D.k,D.x+Math.sin(an)*50,D.z+Math.cos(an)*50,11,14,0xff7a20,2.2);}D.st='rec';D.t=0;}}
+ else if(D.st=='rec'){D.hd.rotation.x*=.9;if(D.t>(D.rage?.9:1.4)){D.st='idle';D.t=0;}}
+}
+function upFx(dt){
+ bl.forEach((b,i)=>{b.t+=dt;b.m.scale.setScalar(.25+Math.min(1,b.t/b.dl)*.75);if(b.t>=b.dl){shake+=.4;spark(b.x,.6,b.z,b.c,14);if(Math.hypot(pl.x-b.x,pl.z-b.z)<b.r)hurtP(b.dm);WG.remove(b.m);bl.splice(i,1);}});
+ hz-=dt;if(hz<=0){const z=cz();hz=.5;if(z>=1&&TT.rock&&!(L.ob=='boss'&&z==EXI)){blast(pl.x+rnd(-3,3),pl.z+rnd(-3,3),2.6,1,14,0x999999);hz=2;}else if(z>=1&&TT.flame&&!(L.ob=='boss'&&z==EXI)){blast(pl.x+rnd(-4,4),pl.z+rnd(-4,4),2.3,.9,18,0xff6a10);hz=2.2;}}
+ balls.forEach((b,i)=>{b.life-=dt;b.m.position.x+=b.vx*dt;b.m.position.z+=b.vz*dt;b.m.position.y=Math.max(1.2,b.m.position.y-dt*1.2);
+  if(Math.hypot(b.m.position.x-pl.x,b.m.position.z-pl.z)<1.1&&b.m.position.y<2.4){hurtP(b.dm);b.life=0;spark(pl.x,1.3,pl.z,0xff7a20,10);}
+  if(b.life<=0){WG.remove(b.m);balls.splice(i,1);}});
+ fx.forEach((f,i)=>{f.life-=dt;if(f.tr)f.m.material.opacity=f.life/.18*.6;else{f.v[1]-=12*dt;f.m.position.x+=f.v[0]*dt;f.m.position.y+=f.v[1]*dt;f.m.position.z+=f.v[2]*dt;}if(f.life<=0){WG.remove(f.m);fx.splice(i,1);}});
+ gates.forEach(g=>{g.m.position.y+=((g.open?-4:2.5)-g.m.position.y)*.05;if(!g.open&&zc(g.zone)==0){g.open=1;title('The way opens');}});
+ // level modes
+ lt+=dt;
+ if(L.ob=='survive'&&sv>0){sv-=dt;spT-=dt;if(spT<=0&&en.filter(e=>!e.dead).length<14){spT=Math.max(1.6,3.4-lv*.08);for(let i=0;i<2+Math.floor(lv/8);i++)spawnOne(RM[0],0,true);}}
+  if(L.ob=='escape'){const sp=4.6+lv*.04;PL.forEach(p=>{if(p.tc===undefined)p.tc=5+((p.c?p.x+p.r:p.x+p.w/2)-RM[0].x)/sp;
+  if(!p.dead&&lt>p.tc){p.dead=1;shake+=.3;}if(p.dead)p.m.position.y-=dt*(lt-p.tc)*2;});}
+ if(!ex.on){let ok=0;const k=L.ob;
+  if(k=='clear')ok=en.every(e=>e.dead);else if(k=='relics')ok=relics.every(r=>r.got);else if(k=='altars')ok=altars.every(a=>a.lit);
+  else if(k=='survive')ok=sv<=0;else if(k=='hunt')ok=champ.dead>0;else if(k=='boss')ok=boss.dead>0;
+  if(ok){ex.on=1;title('The portal opens!');}}
+ ex.pm.color.setHex(ex.on?0x40ffd0:0xff3030);ex.bm.color.setHex(ex.on?0x40ffd0:0xff3030);ex.rg.rotation.y+=dt*2;ex.bm2.scale.x=ex.bm2.scale.z=1+Math.sin(T*4)*.05;
+ if(ex.on&&Math.hypot(pl.x-ex.x,pl.z-ex.z)<2.3&&st=='play')done();
+}
+// ===== hud and camera
+function objective(){const k=L.ob;
+ if(ex.on)return['The portal is open. Enter it!',ex];
+ if(k=='clear'){const n=en.filter(e=>!e.dead).length,i=RM.findIndex((r,j)=>zc(j)>0);if(i>=0&&Math.hypot(pl.x-RM[i].x,pl.z-RM[i].z)>12)return['The way is open. Follow the arrow!',RM[i]];return['Defeat the undead ('+n+' left)',null];}
+ if(k=='relics'){const r=relics.filter(q=>!q.got);return['Find the relics ('+(relics.length-r.length)+'/'+relics.length+')',r.sort((a,b)=>Math.hypot(a.x-pl.x,a.z-pl.z)-Math.hypot(b.x-pl.x,b.z-pl.z))[0]||null];}
+ if(k=='altars'){const r=altars.filter(q=>!q.lit);return['Light the altars ('+(altars.length-r.length)+'/'+altars.length+')',r.sort((a,b)=>Math.hypot(a.x-pl.x,a.z-pl.z)-Math.hypot(b.x-pl.x,b.z-pl.z))[0]||null];}
+ if(k=='survive')return['Survive! '+Math.ceil(sv)+'s',null];
+ if(k=='escape')return['RUN! The path is collapsing!',ex];
+ if(k=='hunt')return['Slay the champion',champ];
+ return['Slay the dragon',Math.hypot(pl.x-boss.x,pl.z-boss.z)>22?boss:null];}
+function hud(){const o=objective();if(o[0]!=ot){ot=o[0];$('obj').textContent=ot;}const a=$('arr');
+ if(o[1]){a.style.display='block';a.style.transform='rotate('+Math.atan2(o[1].x-pl.x,-(o[1].z-pl.z))+'rad)';}else a.style.display='none';}
+function cam(dt){
+ const k=Math.min(1,dt*4);C.position.x+=(pl.x-C.position.x)*k;C.position.y+=(10.5-C.position.y)*k;C.position.z+=(pl.z+10-C.position.z)*k;
+ S.fog.color.lerp(fogT,Math.min(1,dt*1.2));S.background.copy(S.fog.color);
+ shake*=Math.pow(.02,dt);const s=shake*.35;C.position.x+=rnd(-s,s);C.position.y+=rnd(-s,s);
+ C.lookAt(pl.x,1.2,pl.z-2.5);moon.position.set(pl.x+8,22,pl.z+6);moon.target.position.set(pl.x,0,pl.z);
+ tor.sort((a,b)=>Math.hypot(a.x-pl.x,a.z-pl.z)-Math.hypot(b.x-pl.x,b.z-pl.z));
+ pls.forEach((l,i)=>{const t=tor[i];if(t){l.position.set(t.x,t.y,t.z);l.intensity=1.5+Math.sin(T*13+i*2)*.25+rnd(-.1,.1);}});
+ tor.forEach(t=>t.f.scale.y=1+Math.sin(T*12+t.z)*.2);
+ const p=eg.attributes.position;for(let i=0;i<EN;i++){p.array[i*3+1]+=dt*.9;p.array[i*3]+=Math.sin(T+i)*dt*.3;if(p.array[i*3+1]>9){p.array[i*3+1]=0;p.array[i*3]=pl.x+rnd(-14,14);p.array[i*3+2]=pl.z+rnd(-14,10);}}p.needsUpdate=true;
+}
+function tick(dt){
+ if(st=='play'){if(hitstop>0){hitstop-=dt;dt*=.05;}T+=dt;upP(dt);if(st=='play'){upE(dt);upD(dt);upFx(dt);hud();}}else T+=dt;
+ cam(dt);R.render(S,C);}
+// ===== game flow
+function show(h,p,bs){$('ov').style.display='flex';$('ovh').textContent=h;$('ovp').innerHTML=p;const b=$('ovb');b.innerHTML='';bs.forEach(x=>{const e=document.createElement('button');e.textContent=x[0];e.onclick=x[1];b.appendChild(e);});}
+const hide=()=>$('ov').style.display='none';
+function save(n){try{localStorage.setItem('dragongame',JSON.stringify({lv:n,UP}));}catch(e){}}
+function load(){try{return JSON.parse(localStorage.getItem('dragongame'));}catch(e){return null;}}
+function menu(){st='menu';const sv0=load(),bs=[['New Game',()=>{UP={dm:1,mh:100,dc:.75,sp:1,df:1};save(1);story(1);}]];
+ if(sv0&&sv0.lv>1)bs.unshift(['Continue: Level '+sv0.lv,()=>{UP=sv0.UP;story(sv0.lv);}]);
+ show('DRAGON GAME','<i>A Dragon Fantasy Story Game</i><br><br>The Ash Dragon has burned the kingdom of Valdren. You are Kael, the last Warden. Fight through 20 levels of land, water, mountain and fire to reach the dragon’s lair.<br><br>Move: left thumb or WASD<br>⚔️ attack (tap for combos) · 🪓 heavy · 💨 dodge<br>Keys: J attack, K heavy, Space dodge',bs);}
+function story(n){st='story';show('Level '+n+': '+LV[n-1].n,'<i>'+LV[n-1].s+'</i><br><br>Goal: '+GOAL[LV[n-1].ob],[['Begin',()=>{hide();build(n);title('Level '+n+': '+L.n);st='play';}]]);}
+function done(){st='upg';if(lv>=20){save(1);show('THE END','The Ash Dragon falls, and the fire dies with it. Rain washes the ash from Valdren. Kael lowers the axe at last. The Warden’s watch is over, and the kingdom can begin again.<br><br><i>Thank you for playing Dragon Game.</i>',[['Main menu',menu]]);return;}
+ const o=UPG.slice().sort(()=>Math.random()-.5).slice(0,3);
+ show('LEVEL COMPLETE','Choose a power-up for the road ahead.',o.map(u=>[u[0],()=>{u[1](UP);save(lv+1);story(lv+1);}]));}
+function lose(m){if(st!='play')return;st='over';pl.hp=0;bars();show('YOU DIED',m,[['Retry level',()=>{hide();build(lv);st='play';}],['Main menu',menu]]);}
+let last=performance.now();
+function loop(now){requestAnimationFrame(loop);const dt=Math.min(.05,(now-last)/1000);last=now;tick(dt);}
+build(1);menu();requestAnimationFrame(loop);
+</script></body></html>
